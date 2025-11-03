@@ -38,7 +38,7 @@ unsigned long nextBeepMs = 0;
 float t;
 bool onBlack = false, onBlue = false, onRed = false;
 
-int convert(float dist){
+int convert(float dist){             // converter for encoder control
 	return (int)(360.0*dist/17.58);
 }
 
@@ -48,7 +48,7 @@ void go(int s)
 	setMotorSpeed(rm, s);
 }
 
-void goCM(float dist, int s){
+void goCM(float dist, int s){        // drive using encoder control
 	int cm = convert(dist);
 
 	resetMotorEncoder(lm);
@@ -70,10 +70,10 @@ void pointTurn(int degree, int s){
 	go(0);
 }
 
-void slowLeftTurn90(int s){pointTurn(90, s/2);}
+void slowLeftTurn90(int s){pointTurn(90, s/2);}  // slow point-turn left-right
 void slowRightTurn90(int s){pointTurn(90, -s/2);}
 
-void updateConfirmedColorDebounce(int raw){
+void updateConfirmedColorDebounce(int raw){      // color sensor filtering
   if(raw == 0) return;  // exception
   if(raw == confirmedColor){ // initialize
     candidateColor = -1;
@@ -85,7 +85,7 @@ void updateConfirmedColorDebounce(int raw){
     candidateColor = raw;
     candidateStartMs = now;
   } else {
-    if(now - candidateStartMs >= debounce_ms){
+    if(now - candidateStartMs >= debounce_ms){   // under than debounce_ms, throwing
       confirmedColor = candidateColor;
       candidateColor = -1;
       candidateStartMs = -1;
@@ -93,7 +93,7 @@ void updateConfirmedColorDebounce(int raw){
   }
 }
 
-void blackValGo(int s){
+void blackValGo(int s){                          // drive based on counting black
 	int blackCM = convert(10.0)*black_val;
 
 	resetMotorEncoder(lm);
@@ -106,7 +106,7 @@ void blackValGo(int s){
 	go(0);
 }
 
-void beepInterval(){
+void beepInterval(){                             // play sound interval
   if (!bSoundActive && nSysTime >= nextBeepMs){
     playSound(soundBeepBeep);
     nextBeepMs = nSysTime + 300; //interval 300
@@ -171,16 +171,16 @@ task main()
 			sleep(1000);
 		 break;
 		}
-		if(!onBlue && cur == Blue){
+		if(!onBlue && cur == Blue){                // 3) blue-sound
 		  int black_cnt = (black_val > 0) ? black_val : 1;
 		  for(int i=0; i<black_cnt; i++){
 		    playSound(soundBeepBeep);
-		    while(bSoundActive) sleep(10);  // wait until prev beep finish
+		    while(bSoundActive) sleep(10);         // wait until prev beep finish
 		  }
 		  onBlue = true;
 		}
 		if(onBlue && cur != Blue) onBlue = false;  // initialize
-		if (!onRed && cur == Red) { // 4) red-turn
+		if (!onRed && cur == Red) {                // 4) red-turn
 		  onRed = true;
 		  slowLeftTurn90(speed);
 		  blackValGo(speed);
@@ -193,7 +193,7 @@ task main()
 		  onBlack = true;
 		}
 		if(onBlack && cur != Black) onBlack = false; // initialize
-		while(getUSDistance(ss) < 50){ // 5) ultrasound<50
+		while(getUSDistance(ss) < 50){              // 5) ultrasound<50
 			beepInterval();
 			while(bSoundActive){
 				sleep(10);
@@ -208,7 +208,7 @@ task main()
 				if(onBlack && cur != Black) onBlack = false; // initialize
 			}
 			go(speed/2);
-			if(getUSDistance(ss) < 10){ // 6) ultrasound<10
+			if(getUSDistance(ss) < 10){                     // 6) ultrasound<10
 				goCM(20.0, -speed/2);
 				slowRightTurn90(speed);
 				blackValGo(speed);
