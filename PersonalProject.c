@@ -14,7 +14,7 @@
 #define White 6
 #define Brown 7
 
-// id a?? i?¡Ë¢çE¡Ë¢çIe|? e¢®¡×I¡§I¡§
+// maping
 void colorToName(int c, string &name){
   switch(c){
     case 0:      name = "Unknown"; break;
@@ -30,33 +30,13 @@ void colorToName(int c, string &name){
 }
 
 
-int color, finish_line, speed = 10, start_val = 0, black_val = 0, debounce_ms = 20;
+int color, finish_line, speed = 10, start_val = 0, black_val = 0, debounce_ms = 150;
 int confirmedColor = White;
 int candidateColor = -1;
 long candidateStartMs = -1;
+unsigned long nextBeepMs = 0;
 float t;
-bool onBlack = false, onBlue = false;
-
-void updateConfirmedColorDebounce(int raw){
-  if(raw == 0) return;  // exception
-  if(raw == confirmedColor){ // initialize
-    candidateColor = -1;
-    candidateStartMs = -1;
-    return;
-  }
-  long now = nSysTime;
-  if(candidateColor != raw){
-    candidateColor = raw;
-    candidateStartMs = now;
-  } else {
-    if(now - candidateStartMs >= debounce_ms){
-      confirmedColor = candidateColor;
-      candidateColor = -1;
-      candidateStartMs = -1;
-    }
-  }
-}
-
+bool onBlack = false, onBlue = false, onRed = false;
 
 int convert(float dist){
 	return (int)(360.0*dist/17.58);
@@ -81,22 +61,36 @@ void goCM(float dist, int s){
 	go(0);
 }
 
-void slowLeftPointTurn(int s){
+void pointTurn(int degree, int s){
 	int start_angle = getGyroDegrees(S2);
-	while(getGyroDegrees(S2) - start_angle < 90){
-		setMotorSpeed(lm, -s/2);
-		setMotorSpeed(rm, s/2);
+	while(abs(getGyroDegrees(S2) - start_angle) < degree){
+		setMotorSpeed(lm, -s);
+		setMotorSpeed(rm, s);
 	}
 	go(0);
 }
 
-void slowRightPointTurn(int s){
-	int start_angle = getGyroDegrees(S2);
-	while(start_angle - getGyroDegrees(S2) < 90){
-		setMotorSpeed(lm, s/2);
-		setMotorSpeed(rm, -s/2);
-	}
-	go(0);
+void slowLeftTurn90(int s){pointTurn(90, s/2);}
+void slowRightTurn90(int s){pointTurn(90, -s/2);}
+
+void updateConfirmedColorDebounce(int raw){
+  if(raw == 0) return;  // exception
+  if(raw == confirmedColor){ // initialize
+    candidateColor = -1;
+    candidateStartMs = -1;
+    return;
+  }
+  long now = nSysTime;
+  if(candidateColor != raw){
+    candidateColor = raw;
+    candidateStartMs = now;
+  } else {
+    if(now - candidateStartMs >= debounce_ms){
+      confirmedColor = candidateColor;
+      candidateColor = -1;
+      candidateStartMs = -1;
+    }
+  }
 }
 
 void blackValGo(int s){
@@ -110,6 +104,13 @@ void blackValGo(int s){
 		setMotorSpeed(rm, s/2);
 	}
 	go(0);
+}
+
+void beepInterval(){
+  if (!bSoundActive && nSysTime >= nextBeepMs){
+    playSound(soundBeepBeep);
+    nextBeepMs = nSysTime + 300; //interval 300
+  }
 }
 
 task main()
@@ -135,10 +136,13 @@ task main()
 			displayTextLine(5, "Name : %s", fn);
 			// ==========================================
 			setLEDColor(ledGreen); // 2)start-LED green
-			goCM(4.0, speed);
+			goCM(7.0, speed);
 			start_val++;
 			color = getColorName(cs);
-			updateConfirmedColorDebounce(color);
+			updateConfirmedColorDebounce(color);  // first
+			sleep(debounce_ms);                   // time
+			color = getColorName(cs);
+			updateConfirmedColorDebounce(color);  // second
 			cur = confirmedColor;
 		}
 		if(cur == finish_line || black_val == 10) // 7,8) count black&time
@@ -175,31 +179,40 @@ task main()
 		  }
 		  onBlue = true;
 		}
-		if(onBlue && cur != Blue){
-		  onBlue = false;  // initialize
+		if(onBlue && cur != Blue) onBlue = false;  // initialize
+		if (!onRed && cur == Red) { // 4) red-turn
+		  onRed = true;
+		  slowLeftTurn90(speed);
+		  blackValGo(speed);
+		  slowLeftTurn90(speed);
 		}
-		if(cur == Red) // 4) red-turn
-		{
-			slowLeftPointTurn(speed);
-			blackValGo(speed);
-			slowLeftPointTurn(speed);
-		}
+		if (onRed && cur != Red) onRed = false;
 		if(!onBlack && cur == Black){
 		  black_val++;
+		  displayTextLine(6, "BlackV : %d", black_val);
 		  onBlack = true;
 		}
-		if(onBlack && cur != Black){
-		  onBlack = false;      // initialize
-		}
+		if(onBlack && cur != Black) onBlack = false; // initialize
 		while(getUSDistance(ss) < 50){ // 5) ultrasound<50
-			playSound(soundBeepBeep);
-			sleep(300);
+			beepInterval();
+			while(bSoundActive){
+				sleep(10);
+				color = getColorName(cs);
+				updateConfirmedColorDebounce(color);
+				int cur = confirmedColor;
+				if(!onBlack && cur == Black){
+				  black_val++;
+				  displayTextLine(6, "BlackV : %d", black_val);
+				  onBlack = true;
+				}
+				if(onBlack && cur != Black) onBlack = false; // initialize
+			}
 			go(speed/2);
 			if(getUSDistance(ss) < 10){ // 6) ultrasound<10
 				goCM(20.0, -speed/2);
-				slowRightPointTurn(speed);
+				slowRightTurn90(speed);
 				blackValGo(speed);
-				slowRightPointTurn(speed);
+				slowRightTurn90(speed);
 			}
 		}
 	}
